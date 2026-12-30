@@ -1532,9 +1532,7 @@ export default function App() {
     return "";
   };
 
-  const version = new Date(import.meta.env.VITE_COMMIT_DATE);
-  const day = version.getDate();
-  const month = version.getMonth() + 1;
+  const version = import.meta.env.VITE_APP_VERSION;
   const activeEntries = activeTab ? entries[activeTab] || [] : [];
   const visibleDefaultExercises = (EXERCISES[deleteExerciseTab] || []).filter(
     (ex) => !deletedExercises[deleteExerciseTab]?.includes(ex),
@@ -1849,7 +1847,7 @@ export default function App() {
       />
       <div data-name="Main-Content-Wrapper" className="max-w-[680px] mx-auto">
         <p data-name="app-version" className="text-[12px] text-gray-500 mb-2">
-          V{day}.{month}
+          V{version}
         </p>
 
         {/* SECTION: Header & Stopwatch */}
@@ -2502,7 +2500,7 @@ export default function App() {
             onInstallApp={installApp}
             isAppInstalled={isAppInstalled}
             installMessage={installMessage}
-            version={`${day}.${month}`}
+            version={version}
             siteUrl={SITE_URL}
             siteQrUrl={SITE_QR_URL}
           />
