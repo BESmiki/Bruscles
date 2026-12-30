@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import SettingsView from "./SettingsView";
 import StepperControl from "./StepperControl";
+import ExerciseStats from "./ExerciseStats";
 import { getStopwatchDelay, isValidStopwatchDelay, STOPWATCH_DELAY_STORAGE_KEY } from "./stopwatchSettings";
 import { getCategoryLabels, validateCategoryLabels } from "./categoryLabels";
 import { createWorkoutBackup, mergeWorkoutBackup, persistWorkoutBackup } from "./workoutBackup";
@@ -889,7 +890,7 @@ export default function App() {
     const hasExercise = tabEntries.some((entry) => entry.exercise);
 
     setActiveTab(tab);
-    if (hasExercise) {
+    if (hasExercise && !showExerciseSelectModal) {
       setShowExerciseSelectModal(false);
       setSelectingExerciseIdx(null);
       setExerciseSearchQuery("");
@@ -1347,17 +1348,29 @@ export default function App() {
   };
 
   const addCustomExercise = () => {
-    const exerciseName = newExerciseName.trim();
-    if (!exerciseName) return;
+    const enteredName = newExerciseName.trim();
+    if (!enteredName) return;
+    const matchesName = (name) => name.trim().toLowerCase() === enteredName.toLowerCase();
+    const defaultName = EXERCISES[newExerciseTab].find(matchesName);
+    const exerciseName = defaultName ||
+      customExercises[newExerciseTab]?.find(matchesName) ||
+      deletedExercises[newExerciseTab]?.find(matchesName) ||
+      enteredName;
     const updated = {
       ...customExercises,
-      [newExerciseTab]: [
-        ...(customExercises[newExerciseTab] || []),
-        exerciseName,
-      ],
+      [newExerciseTab]: [...new Set([
+        ...(customExercises[newExerciseTab] || []).filter((name) => !matchesName(name)),
+        ...(defaultName ? [] : [exerciseName]),
+      ])],
+    };
+    const restored = {
+      ...deletedExercises,
+      [newExerciseTab]: (deletedExercises[newExerciseTab] || []).filter((name) => !matchesName(name)),
     };
     setCustomExercises(updated);
+    setDeletedExercises(restored);
     try {
+      localStorage.setItem("deleted_exercises", JSON.stringify(restored));
       localStorage.setItem("custom_exercises", JSON.stringify(updated));
     } catch {}
     setShowAddExerciseModal(false);
@@ -1937,10 +1950,9 @@ export default function App() {
             {/* Subsection: List of Exercises */}
             <div data-name="Exercise-List" className="flex flex-col gap-3.5">
               {activeEntries.map((entry, eIdx) => {
-                const lastStats = entry.exercise
+                const lastStats = activeTab === "Cardio" && entry.exercise
                   ? getLastStats(history, entry.exercise)
                   : null;
-                const recommendation = getWorkoutRecommendation(history, entry.exercise, activeTab);
                 if (!entry.exercise) return null;
                 return (
                   <div
@@ -1977,8 +1989,17 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Previous Session Stats */}
-                    {lastStats && (
+                    {/* Exercise targets and recent workouts */}
+                    {activeTab !== "Cardio" ? (
+                      <ExerciseStats
+                        history={history}
+                        exercise={entry.exercise}
+                        category={activeTab}
+                        darkMode={darkMode}
+                        color={c}
+                        formatDaysSince={formatDaysSince}
+                      />
+                    ) : lastStats && (
                       <div
                         data-name="Previous-Stats-Box"
                         className={`rounded-xl ${darkMode ? DARK.bgCardAlt : "bg-[#faf5f5]"} py-2 px-3 mb-3`}
@@ -2001,25 +2022,10 @@ export default function App() {
                               className={`text-xs ${darkMode ? DARK.textSecondary : "text-[#777]"}`}
                             >
                               Set {i + 1}:{" "}
-                              {activeTab === "Cardio"
-                                ? formatCardioSet(r)
-                                : `${r.weight ? `${r.weight}kg` : "—"} × ${r.reps ? `${r.reps} reps` : "—"}`}
+                              {formatCardioSet(r)}
                             </span>
                           ))}
                         </div>
-                        {recommendation && (
-                          <div
-                            data-name="Recommended-Set-Badge"
-                            className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1"
-                          >
-                            <span className={`text-[11px] font-bold ${c.text} uppercase tracking-[0.5px]`}>
-                              Recommended set
-                            </span>
-                            <span className={`text-xs font-bold ${darkMode ? DARK.text : "text-[#333]"}`}>
-                              {recommendation.weight}kg {recommendation.sets} x {recommendation.reps} reps
-                            </span>
-                          </div>
-                        )}
                         <div
                           data-name="Personal-Best-Badge"
                           className="flex items-center gap-2"
@@ -2033,9 +2039,7 @@ export default function App() {
                           <span
                             className={`text-xs font-bold ${darkMode ? DARK.text : "text-[#333]"}`}
                           >
-                            {activeTab === "Cardio"
-                              ? formatCardioSet(lastStats.best)
-                              : `${lastStats.best.weight ? `${lastStats.best.weight}kg` : "—"} × ${lastStats.best.reps ? `${lastStats.best.reps} reps` : "—"}`}
+                            {formatCardioSet(lastStats.best)}
                           </span>
                         </div>
                       </div>
